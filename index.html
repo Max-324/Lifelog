@@ -50,7 +50,7 @@ h1,h2,h3,p{margin:0}
 .icon-btn svg{width:20px;height:20px}
 
 /* ===== 主内容 ===== */
-main{padding:14px 16px calc(var(--nav-h) + 28px)}
+main{padding:14px 16px calc(var(--nav-h) + env(safe-area-inset-bottom) + 28px)}
 .view{display:none;animation:fade .22s ease}
 .view.active{display:block}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -90,7 +90,7 @@ main{padding:14px 16px calc(var(--nav-h) + 28px)}
 
 /* ===== 底部导航 ===== */
 nav.tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;z-index:30;
-  height:var(--nav-h);background:var(--nav-bg);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  height:calc(var(--nav-h) + env(safe-area-inset-bottom));background:var(--nav-bg);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
   border-top:1px solid var(--border);display:flex;padding-bottom:env(safe-area-inset-bottom)}
 .tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:10.5px;font-weight:500}
 .tab svg{width:22px;height:22px}
@@ -226,7 +226,7 @@ nav.tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100
 .week-col .wv{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 
 /* toast */
-#toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + 22px);transform:translateX(-50%) translateY(20px);z-index:90;
+#toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 22px);transform:translateX(-50%) translateY(20px);z-index:90;
   background:rgba(28,28,30,.92);color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;
   transition:opacity .22s,transform .22s;max-width:86%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
