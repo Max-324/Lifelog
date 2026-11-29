@@ -247,6 +247,14 @@ nav.tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100
 .detail-tabs button{flex:1;padding:9px;border-radius:10px;font-size:13.5px;font-weight:600;color:var(--muted);background:var(--card-2)}
 .detail-tabs button.active{background:var(--primary);color:#fff}
 .hidden{display:none!important}
+/* ----- 场景 chips & 排序 ----- */
+.chip-wrap{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip.form{padding:7px 9px 7px 13px;font-size:13px}
+.chip .x{display:inline-flex;width:18px;height:18px;align-items:center;justify-content:center;color:var(--muted);opacity:.85;margin-left:2px}
+.chip .x svg{width:15px;height:15px}
+.chip.form{gap:4px}
+.order-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:10px}
+.order-bar .tip{font-size:12.5px;color:var(--muted);margin-right:auto}
 </style>
 </head>
 <body>
@@ -310,7 +318,7 @@ const PRESET_COLORS = ["#007AFF","#FF3B30","#FF9500","#FFCC00","#34C759","#5AC8F
 
 /* ---------- 状态 ---------- */
 let DB = loadDB();
-let ui = { route:"#/overview", overviewSel:"__first__", range:"last30", recordTab:"timer", detailId:null, detailTab:"stats", calCursor:null, calSel:null };
+let ui = { route:"#/overview", overviewSel:"__first__", range:"last30", recordTab:"timer", detailId:null, detailTab:"stats", calCursor:null, calSel:null, eventOrder:false, timerScene:null };
 let timerTick = null;
 
 function defaultDB(){
@@ -354,6 +362,11 @@ function eventById(id){ return DB.events.find(e=>e.id===id && !e.deleted); }
 function eventName(id){ const e=eventById(id); return e?e.name:"（已删除事件）"; }
 function eventEmoji(id){ const e=eventById(id); return e?e.emoji:"📝"; }
 function eventColor(id){ const e=eventById(id); return e?e.color:"#8E8E93"; }
+function eventScenes(e){ return (e&&Array.isArray(e.scenes))?e.scenes:[]; }
+function sceneNameOf(eventId,sceneId){
+  const e=eventById(eventId); if(!e||!sceneId) return null;
+  const s=eventScenes(e).find(x=>x.id===sceneId); return s?s.name:null;
+}
 function activeEvents(){ return DB.events.filter(e=>!e.deleted).sort((a,b)=>(a.sortOrder??0)-(b.sortOrder??0)||a.createdAt-b.createdAt); }
 function activeRecords(){ return DB.records.filter(r=>!r.deleted); }
 
@@ -513,26 +526,45 @@ function renderEvents(){
       <button class="btn btn-primary" style="width:auto;padding:12px 24px" onclick="openEventForm()">＋ 新建事件</button></div>`;
     return;
   }
-  el.innerHTML=`<div class="list">${events.map(e=>{
+  const ord=ui.eventOrder;
+  el.innerHTML=`<div class="order-bar">
+      ${ord?'<span class="tip">用 ↑ ↓ 调整上下顺序</span>':''}
+      <button class="btn btn-ghost btn-sm" style="width:auto;padding:7px 14px;font-size:13px" onclick="toggleEventOrder()">${ord?"完成":"排序"}</button>
+    </div>
+    <div class="list">${events.map((e,i)=>{
     const cnt=activeRecords().filter(r=>r.eventId===e.id).length;
-    return `<div class="list-item" style="cursor:pointer" onclick="location.hash='#/event/${e.id}'">
+    const sc=eventScenes(e).length;
+    return `<div class="list-item" ${ord?'':`style="cursor:pointer" onclick="location.hash='#/event/${e.id}'"`}>
       <span style="width:42px;height:42px;border-radius:12px;background:${e.color}22;display:flex;align-items:center;justify-content:center;font-size:21px;flex-shrink:0">${e.emoji}</span>
-      <div class="li-main"><div class="li-title">${esc(e.name)}</div><div class="li-sub">${cnt} 条记录</div></div>
+      <div class="li-main"><div class="li-title">${esc(e.name)}</div><div class="li-sub">${cnt} 条记录${sc?' · '+sc+' 个场景':''}</div></div>
+      ${ord?`<div class="rec-actions" style="margin-right:0">
+        <button ${i===0?'disabled style="opacity:.28"':''} onclick="event.stopPropagation();moveEvent('${e.id}',-1)" aria-label="上移"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></button>
+        <button ${i===events.length-1?'disabled style="opacity:.28"':''} onclick="event.stopPropagation();moveEvent('${e.id}',1)" aria-label="下移"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>`:`
       <div class="rec-actions" style="margin-right:2px">
         <button onclick="event.stopPropagation();openEventForm('${e.id}')" aria-label="编辑"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
         <button onclick="event.stopPropagation();deleteEvent('${e.id}')" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>
       </div>
-      <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
+      <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>`}
     </div>`;
-  }).join("")}</div>
-  <button class="btn btn-primary" style="margin-top:16px" onclick="openEventForm()">＋ 新建事件</button>`;
+    }).join("")}</div>
+    <button class="btn btn-primary" style="margin-top:16px" onclick="openEventForm()">＋ 新建事件</button>`;
+}
+function toggleEventOrder(){ ui.eventOrder=!ui.eventOrder; renderEvents(); }
+function moveEvent(id,dir){
+  const list=activeEvents().slice();
+  const i=list.findIndex(e=>e.id===id); const j=i+dir;
+  if(i<0||j<0||j>=list.length) return;
+  list.forEach((e,k)=>{ e.sortOrder=k; });
+  const tmp=list[i].sortOrder; list[i].sortOrder=list[j].sortOrder; list[j].sortOrder=tmp;
+  saveDB(); renderEvents();
 }
 
-let formState={id:null,name:"",emoji:COMMON_EMOJIS[0],color:PRESET_COLORS[0]};
+let formState={id:null,name:"",emoji:COMMON_EMOJIS[0],color:PRESET_COLORS[0],scenes:[]};
 function openEventForm(id){
   const e=id?eventById(id):null;
   const n=activeEvents().length;
-  formState=e?{id:e.id,name:e.name,emoji:e.emoji,color:e.color}:{id:null,name:"",emoji:COMMON_EMOJIS[n%COMMON_EMOJIS.length],color:PRESET_COLORS[n%PRESET_COLORS.length]};
+  formState=e?{id:e.id,name:e.name,emoji:e.emoji,color:e.color,scenes:eventScenes(e).map(s=>({id:s.id,name:s.name}))}:{id:null,name:"",emoji:COMMON_EMOJIS[n%COMMON_EMOJIS.length],color:PRESET_COLORS[n%PRESET_COLORS.length],scenes:[]};
   renderEventForm();
 }
 function renderEventForm(){
@@ -541,11 +573,32 @@ function renderEventForm(){
     <div class="field"><label>名称</label><input type="text" id="evName" maxlength="30" placeholder="例如：跑步、阅读、睡眠" value="${esc(formState.name)}"></div>
     <div class="field"><label>表情</label><div class="emoji-grid">${COMMON_EMOJIS.map(em=>`<button type="button" class="${formState.emoji===em?'sel':''}" onclick="pickEmoji('${em}')">${em}</button>`).join("")}</div></div>
     <div class="field"><label>颜色</label><div class="color-grid">${PRESET_COLORS.map(c=>`<button type="button" class="${formState.color.toLowerCase()===c.toLowerCase()?'sel':''}" style="background:${c}" onclick="pickColor('${c}')"></button>`).join("")}</div></div>
+    <div class="field"><label>发生场景</label>
+      <div class="chip-wrap">
+        ${(formState.scenes||[]).length?formState.scenes.map(s=>`<span class="chip form">${esc(s.name)}<button type="button" class="x" aria-label="删除场景" onclick="removeEventScene('${s.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></span>`).join(""):`<span style="font-size:12.5px;color:var(--muted)">还没有场景，可在下方添加，例如「家」「公司」「健身房」</span>`}
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <input type="text" id="evSceneName" maxlength="12" placeholder="场景名称" style="flex:1">
+        <button class="btn btn-ghost" style="width:auto;padding:0 18px" onclick="addEventScene()">添加</button>
+      </div>
+      <div class="hint" style="text-align:left">最多 8 个；计时或补录时可选择本次发生在哪个场景</div>
+    </div>
     <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveEvent()">${formState.id?"保存":"创建"}</button></div>`);
   setTimeout(()=>{ const i=$("#evName"); if(i){ i.focus(); i.addEventListener("input",()=>formState.name=i.value); } },30);
 }
 function pickEmoji(em){ formState.emoji=em; renderEventForm(); }
 function pickColor(c){ formState.color=c; renderEventForm(); }
+function addEventScene(){
+  const el=$("#evSceneName"); const v=el?(el.value||"").trim():"";
+  if(!v){ toast("请输入场景名称"); return; }
+  if(v.length>12){ toast("场景名称不能超过12个字符"); return; }
+  const list=(formState.scenes=formState.scenes||[]);
+  if(list.length>=8){ toast("最多 8 个场景"); return; }
+  if(list.some(s=>s.name.toLowerCase()===v.toLowerCase())){ toast("场景已存在"); return; }
+  list.push({id:uid(),name:v});
+  renderEventForm();
+}
+function removeEventScene(id){ formState.scenes=(formState.scenes||[]).filter(s=>s.id!==id); renderEventForm(); }
 function saveEvent(){
   const name=(formState.name||"").trim();
   if(!name){ toast("请输入事件名称"); return; }
@@ -555,10 +608,10 @@ function saveEvent(){
   const now=Date.now();
   if(formState.id){
     const e=eventById(formState.id); if(!e){ closeModal(); return; }
-    Object.assign(e,{name,emoji:formState.emoji,color:formState.color,updatedAt:now,version:(e.version||1)+1});
+    Object.assign(e,{name,emoji:formState.emoji,color:formState.color,scenes:(formState.scenes||[]).map(s=>({id:s.id,name:s.name})),updatedAt:now,version:(e.version||1)+1});
     toast("已保存");
   }else{
-    DB.events.push({id:uid(),name,emoji:formState.emoji,color:formState.color,createdAt:now,updatedAt:now,sortOrder:activeEvents().length,archived:0,version:1,deleted:0});
+    DB.events.push({id:uid(),name,emoji:formState.emoji,color:formState.color,scenes:(formState.scenes||[]).map(s=>({id:s.id,name:s.name})),createdAt:now,updatedAt:now,sortOrder:activeEvents().length,archived:0,version:1,deleted:0});
     toast("事件已创建");
   }
   saveDB(); closeModal(); route();
@@ -581,6 +634,16 @@ function confirmDeleteEvent(id){
 /* ============================================================
    记录页：计时器 + 历史记录 + 手动补录
 ============================================================ */
+function sceneRowHTML(ev,t){
+  const scenes=eventScenes(ev);
+  if(!scenes.length) return "";
+  const cur = t ? (t.sceneId||null) : (ui.timerScene||null);
+  return `<div class="chip-wrap" style="margin:0 0 16px;${t?'opacity:.55;pointer-events:none':''}">
+    <button class="chip ${!cur?'active':''}" onclick="pickTimerScene(null)">不选场景</button>
+    ${scenes.map(s=>`<button class="chip ${cur===s.id?'active':''}" onclick="pickTimerScene('${s.id}')">${esc(s.name)}</button>`).join("")}
+  </div>`;
+}
+function pickTimerScene(id){ ui.timerScene=id||null; renderRecord(); }
 function selectedTimerEventId(){
   if(DB.timer) return DB.timer.eventId;
   if(ui.timerEventId && eventById(ui.timerEventId)) return ui.timerEventId;
@@ -611,6 +674,7 @@ function renderRecord(){
         </span>
         ${!t?`<span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>`:""}
       </button>
+      ${sceneRowHTML(ev,t)}
       <div class="timer-clock">
         <div class="time tnum" id="timerClock" style="color:${paused?"var(--warning)":running?(ev?ev.color:"var(--primary)"):"var(--text)"}">${fmtClock(t?elapsedMs(t):0)}</div>
         <div class="state">${running?"计时中":paused?"已暂停":"准备就绪"}</div>
@@ -640,7 +704,7 @@ function renderRecord(){
           <span class="rec-icon" style="background:${e?e.color+"22":"var(--card-2)"}">${e?e.emoji:"📝"}</span>
           <div class="rec-main">
             <div class="rec-title">${esc(e?e.name:"（已删除事件）")}</div>
-            <div class="rec-sub">${fmtMDHM(r.startTime)}${r.note?" · "+esc(r.note):""}</div>
+            <div class="rec-sub">${fmtMDHM(r.startTime)}${r.sceneNameSnapshot?" · "+esc(r.sceneNameSnapshot):""}${r.note?" · "+esc(r.note):""}</div>
           </div>
           <span class="rec-dur">${fmtDurCompact(r.duration)}</span>
           <span class="rec-actions">
@@ -666,7 +730,7 @@ function timerStart(){
   if(!id){ toast("请先选择事件"); return; }
   if(DB.timer && !DB.timer.paused){ toast("已有计时正在进行"); return; }
   const now=Date.now();
-  DB.timer={eventId:id,startTime:now,paused:false,pauseIntervals:[],accumulatedBeforePause:0,lastResumeTime:now};
+  DB.timer={eventId:id,sceneId:ui.timerScene||null,sceneNameSnapshot:sceneNameOf(id,ui.timerScene),startTime:now,paused:false,pauseIntervals:[],accumulatedBeforePause:0,lastResumeTime:now};
   saveDB(); renderRecord(); toast("开始计时");
 }
 function timerPause(){
@@ -694,7 +758,7 @@ function openEndDialog(){
   openModal(`<div class="modal-head"><h3>保存记录</h3><button class="modal-close" onclick="closeModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div style="text-align:center;margin-bottom:16px">
       <div style="font-size:32px;font-weight:800;color:${e?e.color:"var(--primary)"};font-variant-numeric:tabular-nums" id="endDur">${fmtClock(elapsedMs(t))}</div>
-      <div style="font-size:13.5px;color:var(--muted);margin-top:4px">${e?e.emoji+" "+esc(e.name):""}</div>
+      <div style="font-size:13.5px;color:var(--muted);margin-top:4px">${e?e.emoji+" "+esc(e.name):""}${t.sceneNameSnapshot?" · "+esc(t.sceneNameSnapshot):""}</div>
     </div>
     <div class="field"><label>备注</label><textarea id="endNote" rows="3" placeholder="添加备注（可选）"></textarea></div>
     <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="confirmEndTimer()">保存</button></div>`);
@@ -705,7 +769,7 @@ function confirmEndTimer(){
   const note=($("#endNote")?.value||"").trim();
   if(duration<1000){ DB.timer=null; saveDB(); closeModal(); renderRecord(); toast("计时不足 1 秒，已丢弃"); return; }
   const now=Date.now();
-  DB.records.push({id:uid(),eventId:t.eventId,startTime:t.startTime,duration,endTime:t.startTime+duration,note,createdAt:now,updatedAt:now,version:1,deleted:0});
+  DB.records.push({id:uid(),eventId:t.eventId,sceneId:t.sceneId||null,sceneNameSnapshot:t.sceneNameSnapshot||null,startTime:t.startTime,duration,endTime:t.startTime+duration,note,createdAt:now,updatedAt:now,version:1,deleted:0});
   DB.timer=null; saveDB(); closeModal(); renderRecord(); toast("记录已保存");
 }
 
@@ -722,10 +786,10 @@ function openEventPicker(){
         <span class="check"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
       </button>`).join("")}</div>`);
 }
-function pickTimerEvent(id){ ui.timerEventId=id; closeModal(); renderRecord(); }
+function pickTimerEvent(id){ ui.timerEventId=id; ui.timerScene=null; closeModal(); renderRecord(); }
 
 /* ---------- 手动补录 / 编辑 ---------- */
-let recForm={mode:"create",id:null,eventId:null,date:"",time:"",durH:0,durM:30,note:""};
+let recForm={mode:"create",id:null,eventId:null,date:"",time:"",durH:0,durM:30,note:"",sceneId:null};
 function openRecordForm(mode,id){
   const events=activeEvents();
   if(events.length===0){ toast("请先在「事件」页创建事件"); return; }
@@ -733,10 +797,10 @@ function openRecordForm(mode,id){
     const r=DB.records.find(x=>x.id===id); if(!r)return;
     const d=new Date(r.startTime);
     recForm={mode,id,eventId:r.eventId,date:fmtDate(r.startTime),time:pad(d.getHours())+":"+pad(d.getMinutes()),
-      durH:Math.floor(r.duration/3600000),durM:Math.floor((r.duration%3600000)/60000),note:r.note||""};
+      durH:Math.floor(r.duration/3600000),durM:Math.floor((r.duration%3600000)/60000),note:r.note||"",sceneId:r.sceneId||null};
   }else{
     const now=new Date();
-    recForm={mode,id:null,eventId:selectedTimerEventId()||events[0].id,date:fmtDate(Date.now()),time:pad(now.getHours())+":"+pad(now.getMinutes()),durH:0,durM:30,note:""};
+    recForm={mode,id:null,eventId:selectedTimerEventId()||events[0].id,date:fmtDate(Date.now()),time:pad(now.getHours())+":"+pad(now.getMinutes()),durH:0,durM:30,note:"",sceneId:null};
   }
   renderRecordForm();
 }
@@ -746,6 +810,10 @@ function renderRecordForm(){
   openModal(`<div class="modal-head"><h3>${recForm.mode==="create"?"手动补录":"编辑记录"}</h3>
     <button class="modal-close" onclick="closeModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div class="field"><label>所属事件</label><select id="rfEvent">${events.map(e=>`<option value="${e.id}" ${recForm.eventId===e.id?"selected":""}>${e.emoji} ${esc(e.name)}</option>`).join("")}</select></div>
+    ${(()=>{const ev0=events.find(x=>x.id===recForm.eventId);const ss=eventScenes(ev0);return ss.length?`<div class="field"><label>发生场景</label><div class="chip-wrap" style="margin-top:0">
+      <button type="button" class="chip ${!recForm.sceneId?'active':''}" onclick="pickRecScene(null)">不选场景</button>
+      ${ss.map(s=>`<button type="button" class="chip ${recForm.sceneId===s.id?'active':''}" onclick="pickRecScene('${s.id}')">${esc(s.name)}</button>`).join("")}
+    </div></div>`:"";})()}
     <div class="field"><label>开始日期</label><input type="date" id="rfDate" value="${recForm.date}"></div>
     <div class="field"><label>开始时间</label><input type="time" id="rfTime" value="${recForm.time}"></div>
     <div class="field"><label>持续时长</label>
@@ -759,7 +827,7 @@ function renderRecordForm(){
     <div class="field"><label>备注</label><textarea id="rfNote" rows="3" placeholder="添加备注（可选）">${esc(recForm.note)}</textarea></div>
     <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveRecordForm()">${recForm.mode==="create"?"创建":"保存"}</button></div>`);
   const bind=(id,fn)=>{ const el=$("#"+id); if(el) el.addEventListener("input",fn); };
-  bind("rfEvent",e=>recForm.eventId=e.target.value);
+  bind("rfEvent",e=>{ recForm.eventId=e.target.value; recForm.sceneId=null; renderRecordForm(); });
   bind("rfDate",e=>recForm.date=e.target.value);
   bind("rfTime",e=>recForm.time=e.target.value);
   bind("rfDH",e=>recForm.durH=Number(e.target.value)||0);
@@ -778,6 +846,7 @@ function previewEnd(){
   }catch(e){ return "--:--"; }
 }
 function updateEndPreview(){ const h=$(".hint"); if(h) h.textContent="结束时间："+previewEnd(); }
+function pickRecScene(id){ recForm.sceneId=id||null; renderRecordForm(); }
 function saveRecordForm(){
   const [y,m,d]=recForm.date.split("-").map(Number);
   const [h,mi]=(recForm.time||"0:0").split(":").map(Number);
@@ -787,11 +856,11 @@ function saveRecordForm(){
   if(!(duration>0)){ toast("持续时长必须大于 0"); return; }
   const now=Date.now();
   if(recForm.mode==="create"){
-    DB.records.push({id:uid(),eventId:recForm.eventId,startTime:start,duration,endTime:start+duration,note:(recForm.note||"").trim(),createdAt:now,updatedAt:now,version:1,deleted:0});
+    DB.records.push({id:uid(),eventId:recForm.eventId,sceneId:recForm.sceneId||null,sceneNameSnapshot:sceneNameOf(recForm.eventId,recForm.sceneId),startTime:start,duration,endTime:start+duration,note:(recForm.note||"").trim(),createdAt:now,updatedAt:now,version:1,deleted:0});
     toast("记录已创建");
   }else{
     const r=DB.records.find(x=>x.id===recForm.id); if(!r){ closeModal(); return; }
-    Object.assign(r,{eventId:recForm.eventId,startTime:start,duration,endTime:start+duration,note:(recForm.note||"").trim(),updatedAt:now,version:(r.version||1)+1});
+    Object.assign(r,{eventId:recForm.eventId,sceneId:recForm.sceneId||null,sceneNameSnapshot:sceneNameOf(recForm.eventId,recForm.sceneId),startTime:start,duration,endTime:start+duration,note:(recForm.note||"").trim(),updatedAt:now,version:(r.version||1)+1});
     toast("记录已更新");
   }
   saveDB(); closeModal(); renderRecord();
@@ -1002,7 +1071,7 @@ function renderDetail(){
       <div class="section-title">${ui.calSel} 的记录（${dayRecs.length}）</div>
       <div class="list">${dayRecs.length?dayRecs.map(r=>`
         <div class="rec-item"><span class="rec-icon" style="background:${e.color}22">${e.emoji}</span>
-          <div class="rec-main"><div class="rec-title" style="font-size:14px">${pad(new Date(r.startTime).getHours())}:${pad(new Date(r.startTime).getMinutes())} 开始</div>${r.note?`<div class="rec-sub">${esc(r.note)}</div>`:""}</div>
+          <div class="rec-main"><div class="rec-title" style="font-size:14px">${pad(new Date(r.startTime).getHours())}:${pad(new Date(r.startTime).getMinutes())} 开始</div>${(r.sceneNameSnapshot||r.note)?`<div class="rec-sub">${r.sceneNameSnapshot?esc(r.sceneNameSnapshot):""}${r.sceneNameSnapshot&&r.note?" · ":""}${r.note?esc(r.note):""}</div>`:""}</div>
           <span class="rec-dur">${fmtDurCompact(r.duration)}</span></div>`).join(""):`<div class="list-item" style="justify-content:center;color:var(--muted);font-size:14px">当天暂无记录</div>`}</div>`;
   }
 
@@ -1010,7 +1079,7 @@ function renderDetail(){
     body=`<div class="list">${recs.length?recs.map(r=>`
       <div class="rec-item">
         <span class="rec-icon" style="background:${e.color}22">${e.emoji}</span>
-        <div class="rec-main"><div class="rec-title">${fmtMDHM(r.startTime)}</div>${r.note?`<div class="rec-sub">${esc(r.note)}</div>`:""}</div>
+        <div class="rec-main"><div class="rec-title">${fmtMDHM(r.startTime)}</div>${(r.sceneNameSnapshot||r.note)?`<div class="rec-sub">${r.sceneNameSnapshot?esc(r.sceneNameSnapshot):""}${r.sceneNameSnapshot&&r.note?" · ":""}${r.note?esc(r.note):""}</div>`:""}</div>
         <span class="rec-dur">${fmtDurCompact(r.duration)}</span>
         <span class="rec-actions">
           <button onclick="openRecordForm('edit','${r.id}')" aria-label="编辑"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
