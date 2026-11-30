@@ -1122,9 +1122,9 @@ function renderSettings(){
     <div class="section-title">关于</div>
     <div class="list">
       <div class="set-row"><span class="s-icon">${icon('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>')}</span><span class="s-main"><span class="s-title">存储位置</span></span><span class="s-val">本地浏览器</span></div>
-      <div class="set-row"><span class="s-icon">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>')}</span><span class="s-main"><span class="s-title">版本</span></span><span class="s-val">0.1.0 离线版</span></div>
+      <div class="set-row"><span class="s-icon">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>')}</span><span class="s-main"><span class="s-title">版本</span></span><span class="s-val">0.211</span></div>
     </div>
-    <p style="font-size:12px;color:var(--muted);line-height:1.8;padding:14px 6px 0">数据仅保存在当前浏览器的本地存储中，清理浏览器数据、更换设备或卸载应用都会导致记录丢失，建议定期导出 JSON 备份。本文件为零依赖离线版，可直接发送给他人双击使用。</p>`;
+    <p style="font-size:12px;color:var(--muted);line-height:1.8;padding:14px 6px 0">数据仅保存在当前浏览器的本地存储中，清理浏览器数据、更换设备或卸载应用都会导致记录丢失，建议定期导出 JSON 备份。本工具为零依赖离线版，可直接发送给他人使用。<br>（但不建议，我名字都在这上面呢^⎚˕⎚^）。</p>`;
   const fi=$("#fileJson");
   if(fi) fi.addEventListener("change",e=>{ const f=e.target.files&&e.target.files[0]; if(f) handleImportFile(f); e.target.value=""; });
 }
