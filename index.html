@@ -584,7 +584,12 @@ function renderEventForm(){
       <div class="hint" style="text-align:left">最多 8 个；计时或补录时可选择本次发生在哪个场景</div>
     </div>
     <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="saveEvent()">${formState.id?"保存":"创建"}</button></div>`);
-  setTimeout(()=>{ const i=$("#evName"); if(i){ i.focus(); i.addEventListener("input",()=>formState.name=i.value); } },30);
+  setTimeout(()=>{
+    const i=$("#evName"); if(i){ i.focus(); i.addEventListener("input",()=>formState.name=i.value); }
+    const si=$("#evSceneName");
+    if(si){ si.addEventListener("keydown",ev=>{ if(ev.key==="Enter"){ ev.preventDefault(); addEventScene(); } }); }
+    const nm=$("#evName"); if(nm) nm.addEventListener("keydown",ev=>{ if(ev.key==="Enter"){ ev.preventDefault(); saveEvent(); } });
+  },30);
 }
 function pickEmoji(em){ formState.emoji=em; renderEventForm(); }
 function pickColor(c){ formState.color=c; renderEventForm(); }
@@ -600,6 +605,12 @@ function addEventScene(){
 }
 function removeEventScene(id){ formState.scenes=(formState.scenes||[]).filter(s=>s.id!==id); renderEventForm(); }
 function saveEvent(){
+  const pend=$("#evSceneName");
+  if(pend&&(pend.value||"").trim()){
+    const v=pend.value.trim();
+    const list=(formState.scenes=formState.scenes||[]);
+    if(v.length<=12&&list.length<8&&!list.some(s=>s.name.toLowerCase()===v.toLowerCase())) list.push({id:uid(),name:v});
+  }
   const name=(formState.name||"").trim();
   if(!name){ toast("请输入事件名称"); return; }
   if(name.length>30){ toast("名称不能超过30个字符"); return; }
