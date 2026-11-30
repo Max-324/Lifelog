@@ -324,7 +324,7 @@ const PRESET_COLORS = ["#007AFF","#FF3B30","#FF9500","#FFCC00","#34C759","#5AC8F
 
 /* ---------- 状态 ---------- */
 let DB = loadDB();
-let ui = { route:"#/overview", overviewSel:"__first__", range:"last30", recordTab:"timer", detailId:null, detailTab:"stats", calCursor:null, calSel:null, eventOrder:false, timerScene:null };
+let ui = { route:"#/overview", overviewSel:"__first__", range:"last30", recordTab:"timer", detailId:null, detailTab:"stats", calCursor:null, calSel:null, eventOrder:false, timerScene:null, customRange:null, sceneSel:null };
 let timerTick = null;
 
 function defaultDB(){
@@ -395,6 +395,13 @@ function rangeBounds(key){
     case "thisWeek": { const day=(d.getDay()+6)%7; return {start:startToday-day*86400000, end:now}; }
     case "thisMonth": return {start:new Date(d.getFullYear(),d.getMonth(),1).getTime(), end:now};
     case "thisYear": return {start:new Date(d.getFullYear(),0,1).getTime(), end:now};
+    case "custom": {
+      const cr=ui.customRange;
+      if(!cr||!cr.start||!cr.end) return {start:startToday-29*86400000, end:now};
+      const s=dayStart(new Date(cr.start+"T00:00:00").getTime());
+      const e2=dayStart(new Date(cr.end+"T00:00:00").getTime())+86399999;
+      return {start:s, end:e2};
+    }
     case "all": default: return {start:0, end:now};
   }
 }
@@ -457,6 +464,7 @@ function renderOverview(){
     </div>
     <div class="chip-scroll" style="padding-bottom:14px">
       ${Object.keys(rangeLabels).map(k=>`<button class="chip ${ui.range===k?'active':''}" style="padding:6px 13px;font-size:12.5px" onclick="setRange('${k}')">${rangeLabels[k]}</button>`).join("")}
+      <button class="chip ${ui.range==='custom'?'active':''}" style="padding:6px 13px;font-size:12.5px" onclick="openCustomRange()">${ui.range==='custom'&&ui.customRange?customRangeLabel():'自定义'}</button>
     </div>`;
 
   if(sel==="all"){
@@ -486,10 +494,6 @@ function renderOverview(){
     const days=Math.max(1,Math.ceil((b.end-b.start)/86400000));
     const avgDay=recs.length/days;
     const avgDur=recs.length?totalDur/recs.length:0;
-    const wk=[0,0,0,0,0,0,0];
-    recs.forEach(r=>{ const d=(new Date(r.startTime).getDay()+6)%7; wk[d]++; });
-    const wkMax=Math.max(1,...wk);
-    const wkLabels=["一","二","三","四","五","六","日"];
     const recent=recs.slice(0,5);
     html+=`
       <div class="card" style="padding:15px 16px;position:relative;overflow:hidden;margin-bottom:12px">
@@ -505,10 +509,9 @@ function renderOverview(){
         <div class="stat-card"><div class="label">平均每天</div><div class="value">${avgDay.toFixed(1)}<small>次/天</small></div></div>
         <div class="stat-card"><div class="label">平均单次</div><div class="value">${fmtDurCompact(avgDur)}</div><div class="sub">${avgDur?fmtDur(avgDur):""}</div></div>
       </div>
-      <div class="section-title">星期分布</div>
-      <div class="card" style="padding:14px 14px 6px">
-        <div class="week-chart">${wk.map((v,i)=>`<div class="week-col"><span class="wv">${v||""}</span><div class="week-bar" style="height:${Math.max(4,v/wkMax*78)}px;background:${e.color}"></div><span class="wl">${wkLabels[i]}</span></div>`).join("")}</div>
-      </div>
+      ${advMetricsHTML(recs)}
+      ${distributionHTML(recs,e)}
+      ${trendHTML(recs,b,e)}
       <div class="section-title">最近记录</div>
       <div class="list">
         ${recent.length?recent.map(r=>`
@@ -520,8 +523,160 @@ function renderOverview(){
   }
   el.innerHTML=html;
 }
+function emptyStat(title,msg){
+  return `<div class="section-title">${title}</div><div class="card" style="padding:18px 16px;color:var(--muted);font-size:13.5px">${msg}</div>`;
+}
+function advMetricsHTML(recs){
+  if(recs.length<2) return emptyStat("进阶指标","记录满 2 条后显示间隔与极值指标");
+  const arr=[...recs].sort((a,b)=>a.startTime-b.startTime);
+  const gaps=[];
+  for(let i=1;i<arr.length;i++) gaps.push({gap:Math.max(0,arr[i].startTime-(arr[i-1].startTime+arr[i-1].duration)),ts:arr[i].startTime});
+  const maxR=arr.reduce((m,r)=>r.duration>m.duration?r:m);
+  const minR=arr.reduce((m,r)=>r.duration<m.duration?r:m);
+  const avgGap=gaps.reduce((s,g)=>s+g.gap,0)/gaps.length;
+  const maxGap=gaps.reduce((m,g)=>g.gap>m.gap?g:m);
+  const minGap=gaps.reduce((m,g)=>g.gap<m.gap?g:m);
+  const row=(l,v,d)=>`<div class="ev-row" style="cursor:default"><span class="ev-label">${l}</span><span class="ev-val" style="max-width:none">${v}${d?` <span style="color:var(--muted);font-size:12px">${d}</span>`:""}</span></div>`;
+  return `<div class="section-title">进阶指标</div>
+    <div class="card" style="padding:0;overflow:hidden">
+      ${row("最长单次",fmtDur(maxR.duration),fmtDate(maxR.startTime))}
+      ${row("最短单次",fmtDur(minR.duration),fmtDate(minR.startTime))}
+      ${row("平均间隔",fmtDurCompact(avgGap),"")}
+      ${row("最长间隔",fmtDurCompact(maxGap.gap),fmtDate(maxGap.ts))}
+      ${row("最短间隔",fmtDurCompact(minGap.gap),fmtDate(minGap.ts))}
+    </div>`;
+}
+let _sceneSegs=[];
+function distributionHTML(recs,e){
+  if(!recs.length) return emptyStat("分布分析","该时间范围内没有记录");
+  const wk=[0,0,0,0,0,0,0];
+  recs.forEach(r=>{ const d=(new Date(r.startTime).getDay()+6)%7; wk[d]++; });
+  const wkMax=Math.max(1,...wk); const wkLabels=["一","二","三","四","五","六","日"];
+  const hrs=new Array(12).fill(0);
+  recs.forEach(r=>{ hrs[Math.floor(new Date(r.startTime).getHours()/2)]++; });
+  const hMax=Math.max(1,...hrs);
+  const sm=new Map();
+  recs.forEach(r=>{ const k=r.sceneNameSnapshot||"未标注场景"; sm.set(k,(sm.get(k)||0)+1); });
+  const segs=[...sm.entries()].sort((a,b)=>b[1]-a[1]).map(([name,cnt])=>({name,cnt}));
+  _sceneSegs=segs;
+  const total=segs.reduce((s,o)=>s+o.cnt,0);
+  const colors=PRESET_COLORS;
+  let a0=-Math.PI/2; const paths=segs.map((s,i)=>{
+    const frac=total?s.cnt/total:0; const a1=a0+frac*Math.PI*2;
+    const r=44, cx=50, cy=50;
+    let d;
+    if(segs.length===1) d="M50 50 m-44 0 a44 44 0 1 0 88 0 a44 44 0 1 0 -88 0";
+    else{
+      const x0=cx+r*Math.cos(a0), y0=cy+r*Math.sin(a0), x1=cx+r*Math.cos(a1), y1=cy+r*Math.sin(a1);
+      d=`M${cx} ${cy} L${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${(a1-a0)>Math.PI?1:0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
+    }
+    const path=`<path d="${d}" fill="${colors[i%colors.length]}" style="cursor:pointer;opacity:${ui.sceneSel&&ui.sceneSel!==s.name?.55:1}" onclick="selectSceneAt(${i})"></path>`;
+    a0=a1; return path;
+  }).join("");
+  const sel=ui.sceneSel?segs.find(s=>s.name===ui.sceneSel):null;
+  return `<div class="section-title">分布分析</div>
+    <div class="card" style="padding:16px 14px 8px">
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">星期分布（次）</div>
+      <div class="week-chart">${wk.map((v,i)=>`<div class="week-col"><span class="wv">${v||""}</span><div class="week-bar" style="height:${Math.max(4,v/wkMax*78)}px;background:${e.color}"></div><span class="wl">${wkLabels[i]}</span></div>`).join("")}</div>
+    </div>
+    <div class="card" style="padding:16px 14px 8px;margin-top:10px">
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">时段分布（次，每 2 小时）</div>
+      <div class="week-chart" style="gap:3px">${hrs.map((v,i)=>`<div class="week-col"><span class="wv">${v||""}</span><div class="week-bar" style="height:${Math.max(3,v/hMax*78)}px;background:${e.color};max-width:18px;opacity:.8"></div><span class="wl" style="font-size:9.5px">${i*2}</span></div>`).join("")}</div>
+    </div>
+    <div class="card" style="padding:16px 14px;margin-top:10px">
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px">场景分布（共 ${total} 次）</div>
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+        <svg viewBox="0 0 100 100" style="width:132px;height:132px;flex-shrink:0">${paths}</svg>
+        <div style="flex:1;min-width:150px">
+          ${segs.map((s,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12.5px;color:var(--muted)">
+            <span style="width:9px;height:9px;border-radius:50%;background:${colors[i%colors.length]}"></span>
+            <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${ui.sceneSel===s.name?'var(--primary)':'var(--text)'}">${esc(s.name)}</span>
+            <span>${s.cnt}次 ${Math.round(s.cnt/total*100)}%</span></div>`).join("")}
+        </div>
+      </div>
+      <div style="margin-top:10px;font-size:12.5px;color:var(--muted);min-height:18px">${sel?`已选场景：<span style="color:var(--primary);font-weight:600">${esc(sel.name)}</span> · ${sel.cnt} 次 · ${(sel.cnt/total*100).toFixed(1)}%`:"点按扇形查看该场景的次数与占比"}</div>
+    </div>`;
+}
+function selectSceneAt(i){ const s=_sceneSegs[i]; if(!s) return; ui.sceneSel=(ui.sceneSel===s.name)?null:s.name; renderOverview(); }
+function bucketize(b,recs){
+  let start=b.start===0?dayStart(Math.min(...recs.map(r=>r.startTime))):dayStart(b.start);
+  const end=dayStart(b.end)+86399999;
+  const days=Math.max(1,Math.ceil((end-start)/86400000));
+  const unit=days<=31?"day":days<=210?"week":"month";
+  const arr=[];
+  const md=(t)=>{ const d=new Date(t); return `${d.getMonth()+1}/${d.getDate()}`; };
+  if(unit==="day"){ for(let t=start;t<=end;t+=86400000) arr.push({s:t,e:t+86399999,label:md(t)}); }
+  else if(unit==="week"){ for(let t=start;t<=end;t+=7*86400000){ arr.push({s:t,e:Math.min(t+7*86400000-1,end),label:md(t)}); } }
+  else{ let y=new Date(start).getFullYear(), m=new Date(start).getMonth(); const endD=new Date(end);
+    while(new Date(y,m,1).getTime()<=end){
+      const s=new Date(y,m,1).getTime(), e2=new Date(y,m+1,1).getTime()-1;
+      arr.push({s, e:Math.min(e2,end), label:(m+1)+"月"});
+      m++; if(m>11){m=0;y++;}
+      if(arr.length>=60) break;
+    }
+  }
+  while(arr.length>60) arr.pop();
+  return arr;
+}
+function lineChartSVG(vals,labels,color,yl){
+  const W=320,H=118,pl=30,pr=8,pt=12,pb=22;
+  const max=Math.max(1,...vals);
+  const n=vals.length;
+  const px=i=> pl + (n<=1?0:(W-pl-pr)*i/(n-1));
+  const py=v=> pt+(H-pt-pb)*(1-v/max);
+  const pts=vals.map((v,i)=>`${px(i).toFixed(1)},${py(v).toFixed(1)}`).join(" ");
+  const dots=vals.map((v,i)=>`<circle cx="${px(i).toFixed(1)}" cy="${py(v).toFixed(1)}" r="2.4" fill="${color}"></circle>`).join("");
+  const ticks=[0,0.5,1].map(f=>`<line x1="${pl}" y1="${(pt+(H-pt-pb)*f).toFixed(1)}" x2="${W-pr}" y2="${(pt+(H-pt-pb)*f).toFixed(1)}" stroke="rgba(0,0,0,.07)"></line>`).join("");
+  const lab=[[0,labels[0]], [Math.floor((n-1)/2),labels[Math.floor((n-1)/2)]], [n-1,labels[n-1]]].filter((v,i,ar)=>v[1]&&ar.findIndex(x=>x[1]===v[1])===i)
+    .map(([i,t])=>`<text x="${px(i).toFixed(1)}" y="${H-6}" font-size="9.5" fill="#8A8F98" text-anchor="${i===0?'start':i===n-1?'end':'middle'}">${t}</text>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+    ${ticks}
+    <text x="${pl-4}" y="${pt+4}" font-size="9.5" fill="#8A8F98" text-anchor="end">${yl(Math.max(...vals))}</text>
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"></polyline>
+    ${dots}${lab}</svg>`;
+}
+function trendHTML(recs,b,e){
+  if(!recs.length) return emptyStat("趋势分析","该时间范围内没有记录");
+  const arr=bucketize(b,recs);
+  if(!arr.length) return emptyStat("趋势分析","暂无可用时间段");
+  const counts=arr.map(o=>recs.filter(r=>r.startTime>=o.s&&r.startTime<=o.e).length);
+  const durs=arr.map(o=>Math.round(recs.filter(r=>r.startTime>=o.s&&r.startTime<=o.e).reduce((s,r)=>s+r.duration,0)/60000));
+  const labels=arr.map(o=>o.label);
+  return `<div class="section-title">趋势分析</div>
+    <div class="card" style="padding:14px 12px 6px">
+      <div style="font-size:12.5px;color:var(--muted);margin:0 4px 4px">次数趋势（次）</div>
+      ${lineChartSVG(counts,labels,e.color,v=>String(v))}
+    </div>
+    <div class="card" style="padding:14px 12px 6px;margin-top:10px">
+      <div style="font-size:12.5px;color:var(--muted);margin:0 4px 4px">时长趋势（分钟）</div>
+      ${lineChartSVG(durs,labels,e.color,v=>v+"m")}
+    </div>`;
+}
+
 function setOverviewSel(id){ ui.overviewSel=id; renderOverview(); }
 function setRange(k){ ui.range=k; renderOverview(); }
+function customRangeLabel(){
+  const cr=ui.customRange; if(!cr) return "自定义";
+  const md=(s)=>{ const p=s.split("-"); return `${Number(p[1])}/${Number(p[2])}`; };
+  return `${md(cr.start)}~${md(cr.end)}`;
+}
+function openCustomRange(){
+  const b=rangeBounds(ui.range==="custom"?"custom":ui.range);
+  const dstr=(t)=>{ const d=new Date(t); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+  const cur=ui.customRange||{start:dstr(b.start),end:dstr(b.end)};
+  openModal(`<div class="modal-head"><h3>自定义时间范围</h3><button class="modal-close" onclick="closeModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="field"><label>开始日期（含当天 00:00）</label><input type="date" id="crStart" value="${cur.start}"></div>
+    <div class="field"><label>结束日期（含当天整天）</label><input type="date" id="crEnd" value="${cur.end}"></div>
+    <div class="hint" style="text-align:left">按自然日计算，起止两天都完整包含</div>
+    <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">取消</button><button class="btn btn-primary" onclick="applyCustomRange()">确定</button></div>`);
+}
+function applyCustomRange(){
+  const s=($("#crStart")?.value||"").trim();
+  const e2=($("#crEnd")?.value||"").trim();
+  if(!s||!e2){ toast("请选择开始和结束日期"); return; }
+  if(s>e2){ toast("开始日期不能晚于结束日期"); return; }
+  ui.customRange={start:s,end:e2}; ui.range="custom"; closeModal(); renderOverview(); toast("已应用自定义范围");
+}
 
 /* ============================================================
    事件页 + 新建/编辑表单
@@ -1049,6 +1204,10 @@ function renderDetail(){
     const totalDur=recs.reduce((s,r)=>s+r.duration,0);
     const avg=recs.length?totalDur/recs.length:0;
     const longest=recs.reduce((m,r)=>Math.max(m,r.duration),0);
+    const f0=recs.length?Math.min(...recs.map(r=>r.startTime)):0;
+    const l0=recs.length?Math.max(...recs.map(r=>r.endTime||r.startTime)):0;
+    const days=Math.max(1,Math.ceil((l0-f0)/86400000));
+    const avgDay=recs.length/days;
     const wk=[0,0,0,0,0,0,0];
     recs.forEach(r=>{ const d=(new Date(r.startTime).getDay()+6)%7; wk[d]++; });
     const wkMax=Math.max(1,...wk); const wkLabels=["一","二","三","四","五","六","日"];
@@ -1057,8 +1216,8 @@ function renderDetail(){
       <div class="stat-grid" style="margin-bottom:14px">
         <div class="stat-card"><div class="label">累计次数</div><div class="value">${recs.length}<small>次</small></div></div>
         <div class="stat-card"><div class="label">累计时长</div><div class="value">${fmtDurCompact(totalDur)}</div><div class="sub">${totalDur?fmtDur(totalDur):""}</div></div>
+        <div class="stat-card"><div class="label">平均每天</div><div class="value">${avgDay.toFixed(1)}<small>次/天</small></div></div>
         <div class="stat-card"><div class="label">平均单次</div><div class="value">${fmtDurCompact(avg)}</div></div>
-        <div class="stat-card"><div class="label">最长单次</div><div class="value">${fmtDurCompact(longest)}</div></div>
       </div>
       <div class="section-title">星期分布</div>
       <div class="card" style="padding:14px 14px 6px"><div class="week-chart">${wk.map((v,i)=>`<div class="week-col"><span class="wv">${v||""}</span><div class="week-bar" style="height:${Math.max(4,v/wkMax*78)}px;background:${e.color}"></div><span class="wl">${wkLabels[i]}</span></div>`).join("")}</div></div>
